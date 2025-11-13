@@ -1,9 +1,17 @@
 from selenium import webdriver
+from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.chrome.service import Service
 from webdriver_manager.chrome import ChromeDriverManager
+import time
+import sys
 
+# Default league - change this to the current league
+DEFAULT_LEAGUE = 'Standard'
 
-#LINKS TO INITIATE EVALUATION
+# LINKS TO INITIATE EVALUATION
+# Note: These links are for the Harvest league and may be outdated
+# You can update the league in the URLs or generate new trade search links
 buyAlteration = 'https://www.pathofexile.com/trade/exchange/Harvest/Ny7gfR'
 sellAlteration = 'https://www.pathofexile.com/trade/exchange/Harvest/AjnbtX'
 
@@ -30,127 +38,168 @@ sellJeweller = 'https://www.pathofexile.com/trade/exchange/Harvest/akeX753he'
 
 
 def find_price_buy(driver, link):
-    #importing the desired link
-    driver.get(link)
-    driver.implicitly_wait(10)
+    """Find buy price from the trade link"""
+    try:
+        # Importing the desired link
+        driver.get(link)
+        time.sleep(3)  # Wait for page to load
 
-    #selecting the div containing all the price listing information
-    prices = driver.find_elements_by_css_selector('.results .row .details .price .per-have')
-    precos = [preco.text for preco in prices]
-    s = precos[len(precos) - 7]
-    s = s.replace(' ×  is worth', '')
-    s = s.replace('×', '')
-    a,b = s.split(' ', 1)
-    return float(b)
+        # Selecting the div containing all the price listing information
+        prices = driver.find_elements(By.CSS_SELECTOR, '.results .row .details .price .per-have')
+
+        if not prices:
+            print(f"Warning: No prices found for link: {link}")
+            return None
+
+        precos = [preco.text for preco in prices if preco.text]
+
+        if len(precos) < 7:
+            print(f"Warning: Not enough price listings found (found {len(precos)}, need at least 7)")
+            return None
+
+        s = precos[len(precos) - 7]
+        s = s.replace(' ×  is worth', '')
+        s = s.replace('×', '')
+        parts = s.split(' ', 1)
+
+        if len(parts) < 2:
+            print(f"Warning: Unable to parse price from: {s}")
+            return None
+
+        a, b = parts
+        return float(b)
+    except Exception as e:
+        print(f"Error in find_price_buy: {str(e)}")
+        return None
 
 
 def find_price_sell(driver, link):
-    #importing the desired link
-    driver.get(link)
-    driver.implicitly_wait(4)
+    """Find sell price from the trade link"""
+    try:
+        # Importing the desired link
+        driver.get(link)
+        time.sleep(3)  # Wait for page to load
 
-    #selecting the div containing all the price listing information
-    prices = driver.find_elements_by_css_selector('.results .row .details .price .per-want')
-    precos = [preco.text for preco in prices]
-    s = precos[len(precos) - 7]
-    s = s.replace(' ×  is worth', '')
-    s = s.replace('×', '')
-    a,b = s.split(' ', 1)
-    return float(b)
+        # Selecting the div containing all the price listing information
+        prices = driver.find_elements(By.CSS_SELECTOR, '.results .row .details .price .per-want')
+
+        if not prices:
+            print(f"Warning: No prices found for link: {link}")
+            return None
+
+        precos = [preco.text for preco in prices if preco.text]
+
+        if len(precos) < 7:
+            print(f"Warning: Not enough price listings found (found {len(precos)}, need at least 7)")
+            return None
+
+        s = precos[len(precos) - 7]
+        s = s.replace(' ×  is worth', '')
+        s = s.replace('×', '')
+        parts = s.split(' ', 1)
+
+        if len(parts) < 2:
+            print(f"Warning: Unable to parse price from: {s}")
+            return None
+
+        a, b = parts
+        return float(b)
+    except Exception as e:
+        print(f"Error in find_price_sell: {str(e)}")
+        return None
 
 
 def evaluate_trade(driver, name, buy, sell):
-    print(name)
+    """Evaluate trade profitability for a given currency"""
+    print(f"\n{'='*60}")
+    print(f"Evaluating: {name}")
+    print(f"{'='*60}")
+
     buy_price = find_price_buy(driver, buy)
+    if buy_price is None:
+        print(f"❌ Failed to fetch buy price for {name}\n")
+        return
+
     sell_price = find_price_sell(driver, sell)
-    profit_percentage = (((sell_price - buy_price)/sell_price) * 100)
-    profit = "{:.2f}".format(profit_percentage)
-    sell_for = "{:.2f}".format(1/sell_price)
-    print('Buy for '+str(buy_price)+' Sell for '+str(sell_price)+' ('+sell_for+'c)'+' | '+profit+'% profit per orb.\n')
+    if sell_price is None:
+        print(f"❌ Failed to fetch sell price for {name}\n")
+        return
+
+    try:
+        profit_percentage = (((sell_price - buy_price)/sell_price) * 100)
+        profit = "{:.2f}".format(profit_percentage)
+        sell_for = "{:.2f}".format(1/sell_price)
+
+        print(f"📊 Buy for: {buy_price}")
+        print(f"📈 Sell for: {sell_price} ({sell_for}c)")
+        print(f"💰 Profit: {profit}% per orb")
+        print()
+    except Exception as e:
+        print(f"❌ Error calculating profit for {name}: {str(e)}\n")
 
 
 def setup_webdriver():
-    chrome_options = Options()
-    chrome_options.add_argument("--headless")
-    driver = webdriver.Chrome(ChromeDriverManager().install(),options=chrome_options)
-    return driver
+    """Setup Chrome WebDriver with headless mode"""
+    try:
+        chrome_options = Options()
+        chrome_options.add_argument("--headless")
+        chrome_options.add_argument("--no-sandbox")
+        chrome_options.add_argument("--disable-dev-shm-usage")
+        chrome_options.add_argument("--disable-gpu")
+        chrome_options.add_argument("--window-size=1920,1080")
+        chrome_options.add_argument("user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+
+        # Use Service object for ChromeDriver (Selenium 4 requirement)
+        service = Service(ChromeDriverManager().install())
+        driver = webdriver.Chrome(service=service, options=chrome_options)
+        driver.implicitly_wait(10)
+
+        print("✅ WebDriver initialized successfully\n")
+        return driver
+    except Exception as e:
+        print(f"❌ Error setting up WebDriver: {str(e)}")
+        print("Please ensure Chrome/Chromium is installed on your system.")
+        sys.exit(1)
 
 
 def main():
-    webdriver = setup_webdriver()
-    evaluate_trade(webdriver, 'Alteration', buyAlteration, sellAlteration)
-    evaluate_trade(webdriver, 'Fusing', buyFusing, sellFusing)
-    evaluate_trade(webdriver, 'Scouring', buyScouring, sellScouring)
-    evaluate_trade(webdriver, 'Vaal', buyVaal, sellVaal)
-    evaluate_trade(webdriver, 'Regret', buyRegret, sellRegret)
-    evaluate_trade(webdriver, 'Chiesel', buyChiesel, sellChiesel)
-    evaluate_trade(webdriver, 'Alchemy', buyAlchemy, sellAlchemy)
-    evaluate_trade(webdriver, 'Jeweller', buyJeweller, sellJeweller)
-    webdriver.close()
-    
+    """Main function to evaluate all currency trades"""
+    print("\n" + "="*60)
+    print("  Path of Exile Currency Profit Calculator")
+    print("="*60)
+    print("\nNote: These trade links use the 'Harvest' league.")
+    print("Update the URLs in the script if you want to use a different league.\n")
 
-if __name__=='__main__':
+    driver = None
+    try:
+        driver = setup_webdriver()
+
+        # Evaluate each currency trade
+        evaluate_trade(driver, 'Alteration', buyAlteration, sellAlteration)
+        evaluate_trade(driver, 'Fusing', buyFusing, sellFusing)
+        evaluate_trade(driver, 'Scouring', buyScouring, sellScouring)
+        evaluate_trade(driver, 'Vaal', buyVaal, sellVaal)
+        evaluate_trade(driver, 'Regret', buyRegret, sellRegret)
+        evaluate_trade(driver, 'Chisel', buyChiesel, sellChiesel)  # Fixed typo: Chiesel -> Chisel
+        evaluate_trade(driver, 'Alchemy', buyAlchemy, sellAlchemy)
+        evaluate_trade(driver, 'Jeweller', buyJeweller, sellJeweller)
+
+        print("="*60)
+        print("✅ Evaluation complete!")
+        print("="*60)
+
+    except KeyboardInterrupt:
+        print("\n\n⚠️  Script interrupted by user.")
+    except Exception as e:
+        print(f"\n❌ Unexpected error in main: {str(e)}")
+    finally:
+        if driver:
+            try:
+                driver.quit()
+                print("\n🔒 WebDriver closed successfully.")
+            except Exception as e:
+                print(f"\n⚠️  Error closing WebDriver: {str(e)}")
+
+
+if __name__ == '__main__':
     main()
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    
